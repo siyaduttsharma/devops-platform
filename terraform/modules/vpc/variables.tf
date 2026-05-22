@@ -33,3 +33,15 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "single_nat_gateway" {
+  description = "Use one shared NAT gateway instead of one per AZ (cheaper, not HA - non-prod only)."
+  type        = bool
+  default     = false
+}
+
+variable "flow_log_retention_days" {
+  description = "CloudWatch retention for VPC flow logs."
+  type        = number
+  default     = 30
+}
