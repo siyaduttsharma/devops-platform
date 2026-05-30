@@ -45,3 +45,9 @@ variable "flow_log_retention_days" {
   type        = number
   default     = 30
 }
+
+variable "interface_endpoints" {
+  description = "AWS services to expose through interface VPC endpoints (short names, e.g. ecr.api)."
+  type        = list(string)
+  default     = ["ecr.api", "ecr.dkr", "sts", "logs", "ec2", "elasticloadbalancing", "secretsmanager"]
+}
