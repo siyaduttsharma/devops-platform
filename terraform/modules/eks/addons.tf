@@ -6,6 +6,7 @@ resource "aws_eks_addon" "this" {
   addon_version               = each.value
   resolve_conflicts_on_create = "OVERWRITE"
   resolve_conflicts_on_update = "PRESERVE"
+  service_account_role_arn    = try(aws_iam_role.addon[each.key].arn, null)
 
   # The VPC CNI runs with network policy enforcement so Kubernetes
   # NetworkPolicy objects are honoured without a third-party CNI.
