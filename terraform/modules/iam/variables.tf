@@ -42,3 +42,28 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "github_oidc" {
+  description = <<-EOT
+    GitHub Actions OIDC configuration. When enabled, creates two CI roles:
+    a read-only "plan" role usable from any branch/PR of the repository and
+    an "apply" role restricted to the protected GitHub environment.
+  EOT
+  type = object({
+    enabled           = bool
+    repository        = string
+    apply_environment = string
+    create_provider   = optional(bool, true)
+    state_bucket_arn  = string
+    lock_table_arn    = string
+    state_kms_key_arn = string
+  })
+  default = {
+    enabled           = false
+    repository        = ""
+    apply_environment = ""
+    state_bucket_arn  = ""
+    lock_table_arn    = ""
+    state_kms_key_arn = ""
+  }
+}
