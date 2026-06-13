@@ -1,11 +1,29 @@
 """Application factory."""
 
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
 from app import __version__
+from app.api import health
 from app.config import Settings, get_settings
+from app.health import HealthRegistry
 from app.logging import configure_logging
 from app.middleware import RequestContextMiddleware
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    logger.info("control plane starting", extra={"version": __version__})
+    yield
+    # On SIGTERM Kubernetes removes the pod from endpoints asynchronously;
+    # failing readiness first shortens the window where traffic still arrives.
+    app.state.health.draining = True
+    logger.info("control plane shutting down")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -19,9 +37,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url="/docs" if settings.docs_enabled else None,
         redoc_url=None,
         openapi_url="/openapi.json" if settings.docs_enabled else None,
+        lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.health = HealthRegistry()
     app.add_middleware(RequestContextMiddleware)
+    app.include_router(health.router)
 
     @app.get("/", include_in_schema=False)
     def root() -> dict[str, str]:
