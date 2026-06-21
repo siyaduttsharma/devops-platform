@@ -9,6 +9,26 @@ SERVICE = {
 }
 
 
+class ParkedWorker:
+    """Accepts submissions but never processes them, so deployments stay pending."""
+
+    def __init__(self) -> None:
+        self.submitted: list[str] = []
+
+    async def submit(self, deployment_id: str) -> None:
+        self.submitted.append(deployment_id)
+
+    def start(self) -> None: ...
+
+    async def stop(self) -> None: ...
+
+
+@pytest.fixture
+def app(app):
+    app.state.worker = ParkedWorker()
+    return app
+
+
 @pytest.fixture(autouse=True)
 def registered(client: TestClient) -> None:
     assert client.post("/api/v1/services", json=SERVICE).status_code == 201
@@ -30,6 +50,7 @@ def test_trigger_deployment_is_accepted(client: TestClient) -> None:
     assert body["status"] == "pending"
     assert body["strategy"] == "canary"
     assert body["requested_by"] == "alice"
+    assert client.app.state.worker.submitted == [body["id"]]
 
     fetched = client.get(f"/api/v1/deployments/{body['id']}")
     assert fetched.status_code == 200
