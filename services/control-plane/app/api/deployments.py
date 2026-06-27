@@ -6,7 +6,7 @@ is performed asynchronously by the deployer (GitOps commit + Argo Rollouts).
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from app.dependencies import get_repository
 from app.models import (
@@ -17,6 +17,7 @@ from app.models import (
     Environment,
     Tier,
 )
+from app.security import Principal, require_principal
 from app.store import ConflictError, NotFoundError, Repository
 
 router = APIRouter(prefix="/api/v1", tags=["deployments"])
@@ -34,7 +35,7 @@ async def trigger_deployment(
     body: DeploymentRequest,
     repo: Repo,
     request: Request,
-    x_requested_by: Annotated[str, Header(max_length=100)] = "unknown",
+    principal: Principal,
 ) -> Deployment:
     try:
         service = await repo.get_service(name)
@@ -59,7 +60,7 @@ async def trigger_deployment(
         )
 
     try:
-        deployment = await repo.create_deployment(name, body, requested_by=x_requested_by)
+        deployment = await repo.create_deployment(name, body, requested_by=principal)
     except ConflictError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     await request.app.state.worker.submit(deployment.id)
@@ -85,7 +86,11 @@ async def get_deployment(deployment_id: str, repo: Repo) -> Deployment:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
 
 
-@router.post("/deployments/{deployment_id}/cancel", response_model=Deployment)
+@router.post(
+    "/deployments/{deployment_id}/cancel",
+    response_model=Deployment,
+    dependencies=[Depends(require_principal)],
+)
 async def cancel_deployment(deployment_id: str, repo: Repo) -> Deployment:
     try:
         dep = await repo.get_deployment(deployment_id)

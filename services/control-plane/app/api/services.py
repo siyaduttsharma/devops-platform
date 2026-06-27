@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.dependencies import get_repository
 from app.models import Page, Service, ServiceCreate, ServiceUpdate
+from app.security import require_principal
 from app.store import ConflictError, NotFoundError, Repository
 
 router = APIRouter(prefix="/api/v1/services", tags=["catalog"])
@@ -24,7 +25,12 @@ async def list_services(
     return Page[Service](items=items, total=total, limit=limit, offset=offset)
 
 
-@router.post("", response_model=Service, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=Service,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_principal)],
+)
 async def register_service(body: ServiceCreate, repo: Repo) -> Service:
     try:
         return await repo.create_service(body)
@@ -40,7 +46,7 @@ async def get_service(name: str, repo: Repo) -> Service:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
 
 
-@router.patch("/{name}", response_model=Service)
+@router.patch("/{name}", response_model=Service, dependencies=[Depends(require_principal)])
 async def update_service(name: str, body: ServiceUpdate, repo: Repo) -> Service:
     try:
         return await repo.update_service(name, body)
@@ -48,7 +54,9 @@ async def update_service(name: str, body: ServiceUpdate, repo: Repo) -> Service:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
 
 
-@router.delete("/{name}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{name}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_principal)]
+)
 async def deregister_service(name: str, repo: Repo) -> None:
     try:
         await repo.delete_service(name)
