@@ -14,7 +14,8 @@ from typing import Protocol
 
 import httpx
 
-from app.models import Deployment, DeploymentStatus
+from app.metrics import DEPLOYMENT_DURATION, DEPLOYMENTS
+from app.models import Deployment, DeploymentStatus, utcnow
 from app.store import Repository
 
 logger = logging.getLogger(__name__)
@@ -157,10 +158,13 @@ class DeploymentWorker:
             message = await self._deployer.deploy(dep)
         except (DeploymentError, httpx.HTTPError) as exc:
             logger.warning("deployment failed", extra={**log_ctx, "error": str(exc)})
-            return await self._repo.update_deployment(
-                dep.id, status=DeploymentStatus.FAILED, message=str(exc)
-            )
+            return await self._finish(dep, DeploymentStatus.FAILED, str(exc))
         logger.info("deployment handed off to GitOps", extra={**log_ctx, "result": message})
-        return await self._repo.update_deployment(
-            dep.id, status=DeploymentStatus.SUCCEEDED, message=message
+        return await self._finish(dep, DeploymentStatus.SUCCEEDED, message)
+
+    async def _finish(self, dep: Deployment, status: DeploymentStatus, message: str) -> Deployment:
+        DEPLOYMENTS.labels(dep.environment.value, status.value).inc()
+        DEPLOYMENT_DURATION.labels(dep.environment.value).observe(
+            (utcnow() - dep.created_at).total_seconds()
         )
+        return await self._repo.update_deployment(dep.id, status=status, message=message)
