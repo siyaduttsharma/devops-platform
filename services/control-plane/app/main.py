@@ -11,6 +11,7 @@ from app import __version__
 from app.api import deployments, health, services
 from app.config import Settings, get_settings
 from app.deployer import Deployer, DeploymentWorker, DryRunDeployer, GitHubGitOpsDeployer
+from app.errors import install_error_handlers
 from app.health import HealthRegistry
 from app.logging import configure_logging
 from app.metrics import PrometheusMiddleware
@@ -83,6 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # outermost so metrics and handlers see the request ID.
     app.add_middleware(PrometheusMiddleware)
     app.add_middleware(RequestContextMiddleware)
+    install_error_handlers(app)
     app.include_router(metrics_router)
     app.include_router(health.router)
     app.include_router(services.router)
