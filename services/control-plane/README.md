@@ -12,6 +12,33 @@ uvicorn app.main:app --reload --port 8080
 open http://localhost:8080/docs
 ```
 
+## API
+
+| Method | Path                                          | Auth   | Description                          |
+|--------|-----------------------------------------------|--------|--------------------------------------|
+| GET    | `/healthz`                                    | -      | Liveness (no dependency checks)      |
+| GET    | `/readyz`                                     | -      | Readiness (runs dependency checks)   |
+| GET    | `/metrics`                                    | -      | Prometheus metrics                   |
+| GET    | `/api/v1/services`                            | -      | List catalog (filter `team`, paginate) |
+| POST   | `/api/v1/services`                            | Bearer | Register a service                   |
+| GET    | `/api/v1/services/{name}`                     | -      | Get a service                        |
+| PATCH  | `/api/v1/services/{name}`                     | Bearer | Partially update a service           |
+| DELETE | `/api/v1/services/{name}`                     | Bearer | Deregister a service                 |
+| POST   | `/api/v1/services/{name}/deployments`         | Bearer | Trigger a deployment (202)           |
+| GET    | `/api/v1/services/{name}/deployments`         | -      | Deployment history                   |
+| GET    | `/api/v1/deployments/{id}`                    | -      | Deployment status                    |
+| POST   | `/api/v1/deployments/{id}/cancel`             | Bearer | Cancel a pending deployment          |
+
+Errors are returned as `application/problem+json` (RFC 9457).
+
+## Container
+
+```bash
+docker build --target test .                 # run the test suite in the build
+docker build -t platform-control-plane:dev . # runtime image (non-root, uid 10001)
+docker run --rm -p 8080:8080 -e CP_AUTH_ENABLED=false platform-control-plane:dev
+```
+
 ## Configuration
 
 | Variable          | Default                  | Description                       |
