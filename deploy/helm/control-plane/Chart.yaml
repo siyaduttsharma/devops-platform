@@ -4,7 +4,7 @@ description: Platform control-plane API (service catalog and deployment orchestr
 type: application
 version: 0.1.0
 appVersion: "0.1.0"
-kubeVersion: ">=1.29.0-0"
+kubeVersion: ">=1.30.0-0"  # preStop sleep action
 home: https://github.com/siyaduttsharma/devops-platform
 sources:
   - https://github.com/siyaduttsharma/devops-platform/tree/main/services/control-plane
