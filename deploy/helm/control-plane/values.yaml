@@ -69,3 +69,10 @@ podDisruptionBudget:
   enabled: true
   maxUnavailable: 1
   minAvailable: ""
+
+networkPolicy:
+  enabled: true
+  ingressControllerNamespace: ingress-nginx
+  monitoringNamespace: monitoring
+  vpcCidr: 10.0.0.0/8
+  extraIngress: []
