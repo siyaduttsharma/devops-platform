@@ -76,3 +76,14 @@ networkPolicy:
   monitoringNamespace: monitoring
   vpcCidr: 10.0.0.0/8
   extraIngress: []
+
+ingress:
+  enabled: false
+  className: nginx
+  host: control-plane.platform.example.internal
+  # cert-manager ClusterIssuer (Let's Encrypt via DNS-01 on Route 53).
+  clusterIssuer: letsencrypt-prod
+  rateLimitRps: 20
+  # Internal API: restrict to VPN / office ranges.
+  allowedSourceRanges: []
+  annotations: {}
