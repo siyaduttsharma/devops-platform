@@ -1,0 +1,27 @@
+image:
+  tag: "0.1.0"
+
+serviceAccount:
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::222222222222:role/platform-staging-control-plane
+
+config:
+  environment: staging
+  deployer: github
+
+existingSecret: control-plane-secrets
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+
+networkPolicy:
+  vpcCidr: 10.20.0.0/16
+
+ingress:
+  enabled: true
+  host: control-plane.staging.platform.example.internal
+  allowedSourceRanges:
+    - 10.0.0.0/8
+    - 203.0.113.0/24

@@ -1,0 +1,27 @@
+replicaCount: 1
+
+image:
+  tag: "0.1.0"
+
+serviceAccount:
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::111111111111:role/platform-dev-control-plane
+
+config:
+  environment: dev
+  logLevel: DEBUG
+  docsEnabled: "true"
+  deployer: dry-run
+
+existingSecret: control-plane-secrets
+
+podDisruptionBudget:
+  enabled: false
+
+networkPolicy:
+  vpcCidr: 10.10.0.0/16
+
+ingress:
+  enabled: true
+  host: control-plane.dev.platform.example.internal
+  clusterIssuer: letsencrypt-staging
