@@ -87,3 +87,24 @@ ingress:
   # Internal API: restrict to VPN / office ranges.
   allowedSourceRanges: []
   annotations: {}
+
+# Progressive delivery with Argo Rollouts. When enabled, a Rollout replaces
+# the Deployment and traffic is shifted through ingress-nginx canary weights
+# while Prometheus analysis gates each step.
+rollout:
+  enabled: false
+  steps:
+    - setWeight: 10
+    - pause: {duration: 2m}
+    - setWeight: 25
+    - pause: {duration: 3m}
+    - setWeight: 50
+    - pause: {duration: 5m}
+    - setWeight: 100
+  analysis:
+    prometheusAddress: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+    interval: 1m
+    # Consecutive failed measurements before the rollout is aborted.
+    failureLimit: 2
+    successRateThreshold: 0.99
+    latencyP99ThresholdSeconds: 0.5
