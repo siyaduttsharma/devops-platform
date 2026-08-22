@@ -1,0 +1,56 @@
+name: terraform-apply
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  apply:
+    name: apply ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: ${{ inputs.environment }}
+    # Never run two applies against the same state, never cancel one mid-flight.
+    concurrency:
+      group: terraform-apply-${{ inputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: terraform/envs/${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.TF_APPLY_ROLE_ARN }}
+          role-session-name: gha-apply-${{ inputs.environment }}-${{ github.run_id }}
+          aws-region: us-east-1
+
+      - run: terraform init -input=false -backend-config=backend.hcl
+
+      # Re-plan against current state rather than trusting a stale PR plan.
+      - name: terraform plan
+        run: terraform plan -input=false -lock-timeout=5m -out=tfplan
+
+      - name: Upload plan for audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-${{ inputs.environment }}-${{ github.sha }}
+          path: terraform/envs/${{ inputs.environment }}/tfplan
+          retention-days: 30
+
+      - name: terraform apply
+        run: terraform apply -input=false -lock-timeout=5m tfplan
