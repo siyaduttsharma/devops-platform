@@ -108,3 +108,11 @@ rollout:
     failureLimit: 2
     successRateThreshold: 0.99
     latencyP99ThresholdSeconds: 0.5
+
+serviceMonitor:
+  enabled: true
+  interval: 15s
+  scrapeTimeout: 10s
+  # Must match the Prometheus serviceMonitorSelector of kube-prometheus-stack.
+  labels:
+    release: kube-prometheus-stack
