@@ -1,0 +1,141 @@
+# Platform-level alerts: workload health, delivery pipeline, certificates
+# and the RDS database (CloudWatch metrics via yet-another-cloudwatch-exporter).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: platform-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: platform.workloads
+      rules:
+        - alert: PlatformPodCrashLooping
+          expr: increase(kube_pod_container_status_restarts_total{namespace="platform"}[15m]) > 3
+          for: 5m
+          labels:
+            severity: warning
+            team: platform
+          annotations:
+            summary: "{{ $labels.pod }} is crash looping"
+            description: "Container {{ $labels.container }} restarted {{ $value | humanize }} times in 15 minutes."
+            runbook_url: https://github.com/siyaduttsharma/devops-platform/blob/main/docs/runbooks/pod-crashloop.md
+
+        - alert: PlatformHPAMaxedOut
+          expr: |
+            kube_horizontalpodautoscaler_status_current_replicas{namespace="platform"}
+              >= kube_horizontalpodautoscaler_spec_max_replicas{namespace="platform"}
+          for: 15m
+          labels:
+            severity: warning
+            team: platform
+          annotations:
+            summary: "HPA {{ $labels.horizontalpodautoscaler }} is pinned at max replicas"
+            description: Autoscaler cannot add capacity; latency and errors will follow if load keeps rising.
+            runbook_url: https://github.com/siyaduttsharma/devops-platform/blob/main/docs/runbooks/control-plane-high-latency.md
+
+        - alert: PlatformPDBAtLimit
+          expr: |
+            kube_poddisruptionbudget_status_current_healthy{namespace="platform"}
+              < kube_poddisruptionbudget_status_desired_healthy{namespace="platform"}
+          for: 10m
+          labels:
+            severity: warning
+            team: platform
+          annotations:
+            summary: "PDB {{ $labels.poddisruptionbudget }} has fewer healthy pods than desired"
+            description: Node drains will block and the service has no redundancy margin.
+            runbook_url: https://github.com/siyaduttsharma/devops-platform/blob/main/docs/runbooks/pod-crashloop.md
+
+    - name: platform.delivery
+      rules:
+        - alert: ArgoCDAppDegraded
+          expr: argocd_app_info{project="platform", health_status=~"Degraded|Missing"} == 1
+          for: 10m
+          labels:
+            severity: critical
+            team: platform
+          annotations:
+            summary: "Argo CD app {{ $labels.name }} is {{ $labels.health_status }}"
+            description: Desired state from Git is not healthy in the cluster.
+            runbook_url: https://github.com/siyaduttsharma/devops-platform/blob/main/docs/runbooks/deployment-failures.md
+
+        - alert: ArgoCDAppOutOfSync
+          expr: argocd_app_info{project="platform", sync_status="OutOfSync"} == 1
+          for: 30m
+          labels:
+            severity: warning
+            team: platform
+          annotations:
+            summary: "Argo CD app {{ $labels.name }} has been OutOfSync for 30m"
+            description: Either a sync is failing or someone changed the cluster by hand (drift).
+            runbook_url: https://github.com/siyaduttsharma/devops-platform/blob/main/docs/runbooks/deployment-failures.md
+
+        - alert: CanaryRolloutAborted
+          expr: rollout_info{namespace="platform", phase="Degraded"} == 1
+          for: 1m
+          labels:
+            severity: warning
+            team: platform
+          annotations:
+            summary: "Rollout {{ $labels.name }} was aborted"
+            description: Canary analysis failed and traffic was returned to the stable version.
+            runbook_url: https://github.com/siyaduttsharma/devops-platform/blob/main/docs/runbooks/deployment-failures.md
+
+    - name: platform.certificates
+      rules:
+        - alert: CertificateExpiringSoon
+          expr: (certmanager_certificate_expiration_timestamp_seconds - time()) < 14 * 24 * 3600
+          for: 1h
+          labels:
+            severity: warning
+            team: platform
+          annotations:
+            summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in under 14 days"
+            description: cert-manager should renew at 30 days remaining; renewal is failing.
+            runbook_url: https://github.com/siyaduttsharma/devops-platform/blob/main/docs/runbooks/certificate-renewal.md
+
+        - alert: CertificateNotReady
+          expr: certmanager_certificate_ready_status{condition="False"} == 1
+          for: 30m
+          labels:
+            severity: warning
+            team: platform
+          annotations:
+            summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} is not ready"
+            runbook_url: https://github.com/siyaduttsharma/devops-platform/blob/main/docs/runbooks/certificate-renewal.md
+
+    - name: platform.database
+      rules:
+        - alert: RDSHighCPU
+          expr: aws_rds_cpuutilization_average{dimension_DBInstanceIdentifier=~"platform-.*"} > 80
+          for: 15m
+          labels:
+            severity: warning
+            team: platform
+          annotations:
+            summary: "RDS {{ $labels.dimension_DBInstanceIdentifier }} CPU above 80%"
+            runbook_url: https://github.com/siyaduttsharma/devops-platform/blob/main/docs/runbooks/database-degraded.md
+
+        - alert: RDSLowFreeStorage
+          expr: aws_rds_free_storage_space_average{dimension_DBInstanceIdentifier=~"platform-.*"} < 10 * 1024 * 1024 * 1024
+          for: 15m
+          labels:
+            severity: critical
+            team: platform
+          annotations:
+            summary: "RDS {{ $labels.dimension_DBInstanceIdentifier }} has under 10GiB free"
+            description: Storage autoscaling may have hit max_allocated_storage.
+            runbook_url: https://github.com/siyaduttsharma/devops-platform/blob/main/docs/runbooks/database-degraded.md
+
+        - alert: RDSConnectionsHigh
+          expr: aws_rds_database_connections_average{dimension_DBInstanceIdentifier=~"platform-.*"} > 400
+          for: 10m
+          labels:
+            severity: warning
+            team: platform
+          annotations:
+            summary: "RDS {{ $labels.dimension_DBInstanceIdentifier }} has {{ $value | humanize }} connections"
+            description: Approaching max_connections; check for connection leaks or a pod count spike.
+            runbook_url: https://github.com/siyaduttsharma/devops-platform/blob/main/docs/runbooks/database-degraded.md
