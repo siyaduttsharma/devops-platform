@@ -7,6 +7,7 @@ deploy/argocd/
 └── apps/<env>/                   # child Applications reconciled by the root
     ├── platform-baseline.yaml    # wave -10: namespace, default-deny, ExternalSecret
     ├── cert-manager-issuers.yaml # wave  -5: ClusterIssuers
+    ├── observability.yaml        # wave  -5: PrometheusRules, AlertmanagerConfig, dashboards
     └── control-plane.yaml        # wave   0: Helm release (Rollout in staging/prod)
 ```
 

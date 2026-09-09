@@ -5,3 +5,16 @@ resources:
   - prometheus/rules/control-plane-slo.yaml
   - prometheus/rules/platform.yaml
   - alertmanager/alertmanager-config.yaml
+
+# The Grafana sidecar (kube-prometheus-stack) loads any ConfigMap labelled
+# grafana_dashboard=1 and files it into the folder named by the annotation.
+configMapGenerator:
+  - name: grafana-dashboard-control-plane
+    files:
+      - grafana/dashboards/control-plane-overview.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
+      annotations:
+        grafana_folder: Platform
