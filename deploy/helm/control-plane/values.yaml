@@ -1,0 +1,57 @@
+# Default values for control-plane. Environment overlays live in values-<env>.yaml.
+
+nameOverride: ""
+fullnameOverride: ""
+
+replicaCount: 2
+
+image:
+  repository: ghcr.io/siyaduttsharma/platform-control-plane
+  # Bumped automatically by CI / the control plane's GitOps deployer.
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+serviceAccount:
+  create: true
+  name: control-plane
+  # IRSA role from terraform output control_plane_role_arn.
+  annotations: {}
+  automountToken: false
+
+podAnnotations: {}
+podLabels: {}
+
+config:
+  environment: local
+  logLevel: INFO
+  docsEnabled: "false"
+  authEnabled: "true"
+  deployer: dry-run
+  gitopsRepository: siyaduttsharma/devops-platform
+  gitopsBranch: main
+
+# Name of an existing Secret providing CP_API_TOKEN_HASHES and CP_GITHUB_TOKEN
+# (synced from AWS Secrets Manager by External Secrets Operator).
+existingSecret: ""
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8080
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 192Mi
+  limits:
+    memory: 384Mi
+
+terminationGracePeriodSeconds: 30
+# Sleep before SIGTERM so endpoints/load balancers deregister the pod first.
+preStopSleepSeconds: 10
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
