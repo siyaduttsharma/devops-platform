@@ -54,3 +54,33 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "node_groups" {
+  description = "Managed node group definitions keyed by name."
+  type = map(object({
+    instance_types = list(string)
+    capacity_type  = optional(string, "ON_DEMAND")
+    min_size       = number
+    max_size       = number
+    desired_size   = number
+    disk_size_gb   = optional(number, 50)
+    labels         = optional(map(string), {})
+    taints = optional(list(object({
+      key    = string
+      value  = optional(string)
+      effect = string
+    })), [])
+  }))
+}
+
+variable "addon_versions" {
+  description = "Pinned versions for EKS managed add-ons; null selects the default for the cluster version."
+  type        = map(string)
+  default = {
+    "vpc-cni"                = null
+    "coredns"                = null
+    "kube-proxy"             = null
+    "eks-pod-identity-agent" = null
+    "aws-ebs-csi-driver"     = null
+  }
+}

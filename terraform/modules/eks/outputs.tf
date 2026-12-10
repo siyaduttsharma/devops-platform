@@ -22,3 +22,13 @@ output "kms_key_arn" {
   description = "KMS key used for Kubernetes secrets encryption."
   value       = aws_kms_key.secrets.arn
 }
+
+output "node_role_arn" {
+  description = "IAM role ARN used by managed node groups."
+  value       = aws_iam_role.node.arn
+}
+
+output "node_group_names" {
+  description = "Names of created managed node groups."
+  value       = [for ng in aws_eks_node_group.this : ng.node_group_name]
+}
