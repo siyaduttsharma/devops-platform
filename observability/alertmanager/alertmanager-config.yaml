@@ -1,0 +1,78 @@
+# Routing for platform alerts (Prometheus Operator AlertmanagerConfig).
+#  critical -> PagerDuty (pages on-call) + Slack
+#  warning  -> Slack #platform-alerts (business hours triage)
+# Secrets are synced from AWS Secrets Manager by External Secrets Operator.
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: platform-routing
+  namespace: monitoring
+  labels:
+    alertmanagerConfig: platform
+spec:
+  route:
+    receiver: slack-platform
+    groupBy: [alertname, environment, service]
+    groupWait: 30s
+    groupInterval: 5m
+    repeatInterval: 4h
+    matchers:
+      - name: team
+        value: platform
+    routes:
+      - receiver: pagerduty-platform
+        matchers:
+          - name: severity
+            value: critical
+        continue: true
+      - receiver: slack-platform
+        matchers:
+          - name: severity
+            value: critical
+      - receiver: slack-platform
+        matchers:
+          - name: severity
+            value: warning
+        repeatInterval: 12h
+  inhibitRules:
+    # If the whole service is down, suppress its symptom alerts.
+    - sourceMatch:
+        - name: alertname
+          value: ControlPlaneDown
+      targetMatch:
+        - name: service
+          value: control-plane
+      equal: [environment]
+    - sourceMatch:
+        - name: severity
+          value: critical
+      targetMatch:
+        - name: severity
+          value: warning
+      equal: [alertname, environment]
+  receivers:
+    - name: pagerduty-platform
+      pagerdutyConfigs:
+        - routingKey:
+            name: alertmanager-secrets
+            key: pagerduty-routing-key
+          severity: critical
+          description: '{{ .CommonAnnotations.summary }}'
+          details:
+            - key: runbook
+              value: '{{ .CommonAnnotations.runbook_url }}'
+            - key: firing
+              value: '{{ .Alerts.Firing | len }}'
+    - name: slack-platform
+      slackConfigs:
+        - apiURL:
+            name: alertmanager-secrets
+            key: slack-webhook-url
+          channel: '#platform-alerts'
+          sendResolved: true
+          title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.environment }})'
+          text: |-
+            {{ range .Alerts }}*{{ .Annotations.summary }}*
+            {{ .Annotations.description }}
+            Runbook: {{ .Annotations.runbook_url }}
+            {{ end }}
