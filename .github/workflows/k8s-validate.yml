@@ -1,0 +1,78 @@
+name: kubernetes / validate
+
+on:
+  pull_request:
+    paths:
+      - deploy/**
+      - observability/**
+      - .github/workflows/k8s-validate.yml
+  push:
+    branches: [main]
+    paths:
+      - deploy/**
+      - observability/**
+
+permissions:
+  contents: read
+
+env:
+  KUBERNETES_VERSION: 1.31.0
+  KUBECONFORM_VERSION: v0.6.7
+  # Schemas for CRDs (Argo CD/Rollouts, cert-manager, ExternalSecrets, Prometheus Operator).
+  CRD_SCHEMAS: https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
+
+jobs:
+  helm:
+    name: helm lint + kubeconform (${{ matrix.env }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [dev, staging, prod]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
+      - name: Install kubeconform
+        run: |
+          curl -sSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | tar xz -C /usr/local/bin kubeconform
+      - name: helm lint
+        run: helm lint --strict deploy/helm/control-plane -f deploy/helm/control-plane/values-${{ matrix.env }}.yaml
+      - name: Render and validate
+        run: |
+          helm template control-plane deploy/helm/control-plane \
+            --namespace platform \
+            --kube-version "${KUBERNETES_VERSION}" \
+            -f deploy/helm/control-plane/values-${{ matrix.env }}.yaml \
+            > rendered.yaml
+          kubeconform -strict -summary \
+            -kubernetes-version "${KUBERNETES_VERSION}" \
+            -schema-location default \
+            -schema-location "${CRD_SCHEMAS}" \
+            rendered.yaml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rendered-${{ matrix.env }}
+          path: rendered.yaml
+
+  manifests:
+    name: kubeconform raw manifests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install kubeconform
+        run: |
+          curl -sSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | tar xz -C /usr/local/bin kubeconform
+      - name: Validate
+        run: |
+          find deploy/k8s deploy/argocd observability -name '*.yaml' \
+            ! -name 'kustomization.yaml' ! -path '*/dashboards/*' -print0 \
+            | xargs -0 kubeconform -strict -summary \
+                -kubernetes-version "${KUBERNETES_VERSION}" \
+                -schema-location default \
+                -schema-location "${CRD_SCHEMAS}"
