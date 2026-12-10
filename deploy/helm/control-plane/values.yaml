@@ -63,3 +63,9 @@ preStopSleepSeconds: 10
 nodeSelector: {}
 tolerations: []
 affinity: {}
+
+# Protects availability during voluntary disruptions (node drains, upgrades).
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+  minAvailable: ""
