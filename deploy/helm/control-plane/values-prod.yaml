@@ -41,3 +41,14 @@ ingress:
   allowedSourceRanges:
     - 10.0.0.0/8
     - 203.0.113.0/24
+
+rollout:
+  enabled: true
+  steps:
+    - setWeight: 5
+    - pause: {duration: 5m}
+    - setWeight: 20
+    - pause: {duration: 5m}
+    - setWeight: 50
+    - pause: {duration: 10m}
+    - setWeight: 100

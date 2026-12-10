@@ -1,0 +1,37 @@
+{{- if .Values.rollout.enabled }}
+{{- $a := .Values.rollout.analysis }}
+# Runs in the background from the first canary step. Queries are scoped to
+# the canary Service so stable traffic cannot mask a bad release. Empty or
+# NaN results (no traffic yet) are treated as passing.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: {{ include "control-plane.fullname" . }}-canary-health
+  labels:
+    {{- include "control-plane.labels" . | nindent 4 }}
+spec:
+  args:
+    - name: canary-service
+  metrics:
+    - name: success-rate
+      interval: {{ $a.interval }}
+      failureLimit: {{ $a.failureLimit }}
+      successCondition: len(result) == 0 || isNaN(result[0]) || result[0] >= {{ $a.successRateThreshold }}
+      provider:
+        prometheus:
+          address: {{ $a.prometheusAddress }}
+          query: |
+            sum(rate(http_requests_total{service="{{ "{{args.canary-service}}" }}", status!~"5.."}[2m]))
+            /
+            sum(rate(http_requests_total{service="{{ "{{args.canary-service}}" }}"}[2m]))
+    - name: latency-p99
+      interval: {{ $a.interval }}
+      failureLimit: {{ $a.failureLimit }}
+      successCondition: len(result) == 0 || isNaN(result[0]) || result[0] <= {{ $a.latencyP99ThresholdSeconds }}
+      provider:
+        prometheus:
+          address: {{ $a.prometheusAddress }}
+          query: |
+            histogram_quantile(0.99,
+              sum by (le) (rate(http_request_duration_seconds_bucket{service="{{ "{{args.canary-service}}" }}"}[2m])))
+{{- end }}
