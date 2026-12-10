@@ -17,6 +17,12 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     docs_enabled: bool = Field(default=True, description="Expose /docs and /openapi.json")
 
+    auth_enabled: bool = True
+    api_token_hashes: dict[str, str] = Field(
+        default_factory=dict,
+        description="principal -> sha256 hex of its bearer token (JSON in CP_API_TOKEN_HASHES)",
+    )
+
     deployer: Literal["dry-run", "github"] = "dry-run"
     github_api_url: str = "https://api.github.com"
     github_token: SecretStr | None = None

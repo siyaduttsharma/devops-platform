@@ -39,7 +39,6 @@ def deploy(client: TestClient, **body: object):
     return client.post(
         "/api/v1/services/checkout-api/deployments",
         json=payload,
-        headers={"X-Requested-By": "alice"},
     )
 
 
