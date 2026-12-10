@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app import __version__
-from app.api import health, services
+from app.api import deployments, health, services
 from app.config import Settings, get_settings
 from app.health import HealthRegistry
 from app.logging import configure_logging
@@ -47,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(RequestContextMiddleware)
     app.include_router(health.router)
     app.include_router(services.router)
+    app.include_router(deployments.router)
 
     @app.get("/", include_in_schema=False)
     def root() -> dict[str, str]:

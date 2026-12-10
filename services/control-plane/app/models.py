@@ -70,3 +70,41 @@ class Page[T](BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class DeploymentStrategy(StrEnum):
+    CANARY = "canary"
+    ROLLING = "rolling"
+
+
+class DeploymentStatus(StrEnum):
+    PENDING = "pending"
+    IN_PROGRESS = "in_progress"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+    @property
+    def is_terminal(self) -> bool:
+        return self in {self.SUCCEEDED, self.FAILED, self.CANCELLED}
+
+
+class DeploymentRequest(BaseModel):
+    environment: Environment
+    image_tag: str = Field(
+        pattern=r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$",
+        description="OCI image tag to roll out, e.g. a git SHA or semver",
+        examples=["1.4.2", "sha-3f9c2a1"],
+    )
+    strategy: DeploymentStrategy = DeploymentStrategy.CANARY
+    reason: str = Field(default="", max_length=280, description="Change description for audit")
+
+
+class Deployment(DeploymentRequest):
+    id: str
+    service: str
+    status: DeploymentStatus = DeploymentStatus.PENDING
+    requested_by: str
+    message: str | None = None
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
