@@ -1,0 +1,7 @@
+# Default owners for everything in the repo
+*                         @siyaduttsharma
+
+# Infrastructure changes require platform + security review
+/terraform/               @siyaduttsharma
+/terraform/modules/iam/   @siyaduttsharma
+/.github/workflows/       @siyaduttsharma
