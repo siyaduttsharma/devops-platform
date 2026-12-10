@@ -1,0 +1,147 @@
+# SLO: 99.9% of control-plane API requests succeed (non-5xx) over 30 days.
+# Error budget = 0.1%. Alerts use multi-window, multi-burn-rate detection
+# (Google SRE Workbook ch. 5): a long window for significance, a short
+# window so alerts resolve quickly once the burn stops.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: control-plane-slo
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: control-plane-slo.recording
+      interval: 30s
+      rules:
+        - record: control_plane:sli_error_ratio:rate5m
+          expr: |
+            sum(rate(http_requests_total{namespace="platform", service=~"control-plane(-canary)?", status=~"5.."}[5m]))
+            /
+            sum(rate(http_requests_total{namespace="platform", service=~"control-plane(-canary)?"}[5m]))
+        - record: control_plane:sli_error_ratio:rate30m
+          expr: |
+            sum(rate(http_requests_total{namespace="platform", service=~"control-plane(-canary)?", status=~"5.."}[30m]))
+            /
+            sum(rate(http_requests_total{namespace="platform", service=~"control-plane(-canary)?"}[30m]))
+        - record: control_plane:sli_error_ratio:rate1h
+          expr: |
+            sum(rate(http_requests_total{namespace="platform", service=~"control-plane(-canary)?", status=~"5.."}[1h]))
+            /
+            sum(rate(http_requests_total{namespace="platform", service=~"control-plane(-canary)?"}[1h]))
+        - record: control_plane:sli_error_ratio:rate2h
+          expr: |
+            sum(rate(http_requests_total{namespace="platform", service=~"control-plane(-canary)?", status=~"5.."}[2h]))
+            /
+            sum(rate(http_requests_total{namespace="platform", service=~"control-plane(-canary)?"}[2h]))
+        - record: control_plane:sli_error_ratio:rate6h
+          expr: |
+            sum(rate(http_requests_total{namespace="platform", service=~"control-plane(-canary)?", status=~"5.."}[6h]))
+            /
+            sum(rate(http_requests_total{namespace="platform", service=~"control-plane(-canary)?"}[6h]))
+        - record: control_plane:sli_error_ratio:rate1d
+          expr: |
+            sum(rate(http_requests_total{namespace="platform", service=~"control-plane(-canary)?", status=~"5.."}[1d]))
+            /
+            sum(rate(http_requests_total{namespace="platform", service=~"control-plane(-canary)?"}[1d]))
+        - record: control_plane:sli_error_ratio:rate3d
+          expr: |
+            sum(rate(http_requests_total{namespace="platform", service=~"control-plane(-canary)?", status=~"5.."}[3d]))
+            /
+            sum(rate(http_requests_total{namespace="platform", service=~"control-plane(-canary)?"}[3d]))
+        - record: control_plane:sli_error_ratio:rate30d
+          expr: |
+            sum(rate(http_requests_total{namespace="platform", service=~"control-plane(-canary)?", status=~"5.."}[30d]))
+            /
+            sum(rate(http_requests_total{namespace="platform", service=~"control-plane(-canary)?"}[30d]))
+        - record: control_plane:error_budget_remaining:ratio30d
+          expr: 1 - (control_plane:sli_error_ratio:rate30d / 0.001)
+        - record: control_plane:http_request_duration_seconds:p99_5m
+          expr: |
+            histogram_quantile(0.99,
+              sum by (le) (rate(http_request_duration_seconds_bucket{namespace="platform", service=~"control-plane(-canary)?"}[5m])))
+
+    - name: control-plane-slo.alerts
+      rules:
+        - alert: ControlPlaneErrorBudgetBurnCritical
+          # 14.4x burn exhausts 2% of a 30d budget in 1h; 6x exhausts 5% in 6h.
+          expr: |
+            (
+              control_plane:sli_error_ratio:rate1h > (14.4 * 0.001)
+              and control_plane:sli_error_ratio:rate5m > (14.4 * 0.001)
+            )
+            or
+            (
+              control_plane:sli_error_ratio:rate6h > (6 * 0.001)
+              and control_plane:sli_error_ratio:rate30m > (6 * 0.001)
+            )
+          for: 2m
+          labels:
+            severity: critical
+            service: control-plane
+            team: platform
+          annotations:
+            summary: Control-plane is burning its error budget fast
+            description: >-
+              5xx ratio is {{ $value | humanizePercentage }} over the alert window
+              (SLO allows 0.1%). At this rate the monthly budget is gone within days.
+            runbook_url: https://github.com/siyaduttsharma/devops-platform/blob/main/docs/runbooks/control-plane-high-error-rate.md
+            dashboard_url: https://grafana.platform.example.internal/d/control-plane-overview
+
+        - alert: ControlPlaneErrorBudgetBurnSlow
+          expr: |
+            (
+              control_plane:sli_error_ratio:rate1d > (3 * 0.001)
+              and control_plane:sli_error_ratio:rate2h > (3 * 0.001)
+            )
+            or
+            (
+              control_plane:sli_error_ratio:rate3d > 0.001
+              and control_plane:sli_error_ratio:rate6h > 0.001
+            )
+          for: 15m
+          labels:
+            severity: warning
+            service: control-plane
+            team: platform
+          annotations:
+            summary: Control-plane error budget is eroding
+            description: Sustained 5xx ratio of {{ $value | humanizePercentage }} is consuming error budget.
+            runbook_url: https://github.com/siyaduttsharma/devops-platform/blob/main/docs/runbooks/control-plane-high-error-rate.md
+
+        - alert: ControlPlaneHighLatency
+          expr: control_plane:http_request_duration_seconds:p99_5m > 0.5
+          for: 10m
+          labels:
+            severity: warning
+            service: control-plane
+            team: platform
+          annotations:
+            summary: Control-plane p99 latency above 500ms
+            description: p99 latency is {{ $value | humanizeDuration }} for 10 minutes.
+            runbook_url: https://github.com/siyaduttsharma/devops-platform/blob/main/docs/runbooks/control-plane-high-latency.md
+
+        - alert: ControlPlaneDown
+          expr: absent(up{namespace="platform", service="control-plane"} == 1)
+          for: 3m
+          labels:
+            severity: critical
+            service: control-plane
+            team: platform
+          annotations:
+            summary: No healthy control-plane targets are being scraped
+            description: Prometheus has had no successful scrape of any control-plane pod for 3 minutes.
+            runbook_url: https://github.com/siyaduttsharma/devops-platform/blob/main/docs/runbooks/control-plane-down.md
+
+        - alert: ControlPlaneDeploymentFailures
+          expr: sum(increase(control_plane_deployments_total{status="failed"}[30m])) by (environment) > 3
+          labels:
+            severity: warning
+            service: control-plane
+            team: platform
+          annotations:
+            summary: Repeated deployment failures in {{ $labels.environment }}
+            description: >-
+              {{ $value | humanize }} deployments failed in {{ $labels.environment }} in the last
+              30 minutes. Likely GitHub API errors, token expiry or missing values files.
+            runbook_url: https://github.com/siyaduttsharma/devops-platform/blob/main/docs/runbooks/deployment-failures.md
