@@ -10,10 +10,16 @@ def test_liveness_is_always_ok(client: TestClient) -> None:
     assert resp.json()["status"] == "ok"
 
 
-def test_readiness_ok_with_no_checks(client: TestClient) -> None:
+def test_readiness_ok_when_dependencies_healthy(client: TestClient) -> None:
     resp = client.get("/readyz")
     assert resp.status_code == 200
-    assert resp.json() == {"status": "ok", "checks": []}
+    body = resp.json()
+    assert body["status"] == "ok"
+    assert [c["name"] for c in body["checks"]] == ["repository"]
+
+
+def failed(body: dict, name: str) -> dict:
+    return next(c for c in body["checks"] if c["name"] == name)
 
 
 def test_readiness_fails_when_a_check_raises(app: FastAPI, client: TestClient) -> None:
@@ -25,7 +31,7 @@ def test_readiness_fails_when_a_check_raises(app: FastAPI, client: TestClient) -
     assert resp.status_code == 503
     body = resp.json()
     assert body["status"] == "unavailable"
-    assert body["checks"][0]["error"] == "ConnectionError: db unreachable"
+    assert failed(body, "database")["error"] == "ConnectionError: db unreachable"
 
 
 def test_readiness_times_out_slow_checks(app: FastAPI, client: TestClient) -> None:
@@ -36,7 +42,7 @@ def test_readiness_times_out_slow_checks(app: FastAPI, client: TestClient) -> No
     app.state.health.register("slow", slow)
     resp = client.get("/readyz")
     assert resp.status_code == 503
-    assert "timed out" in resp.json()["checks"][0]["error"]
+    assert "timed out" in failed(resp.json(), "slow")["error"]
 
 
 def test_readiness_reports_draining(app: FastAPI, client: TestClient) -> None:
