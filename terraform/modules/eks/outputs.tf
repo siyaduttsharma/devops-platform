@@ -32,3 +32,13 @@ output "node_group_names" {
   description = "Names of created managed node groups."
   value       = [for ng in aws_eks_node_group.this : ng.node_group_name]
 }
+
+output "oidc_provider_arn" {
+  description = "ARN of the IAM OIDC provider for IRSA."
+  value       = aws_iam_openid_connect_provider.this.arn
+}
+
+output "oidc_issuer" {
+  description = "OIDC issuer host/path without scheme, used in IRSA trust conditions."
+  value       = local.oidc_issuer
+}
