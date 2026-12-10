@@ -6,7 +6,7 @@ is performed asynchronously by the deployer (GitOps commit + Argo Rollouts).
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 
 from app.dependencies import get_repository
 from app.models import (
@@ -33,6 +33,7 @@ async def trigger_deployment(
     name: str,
     body: DeploymentRequest,
     repo: Repo,
+    request: Request,
     x_requested_by: Annotated[str, Header(max_length=100)] = "unknown",
 ) -> Deployment:
     try:
@@ -58,9 +59,11 @@ async def trigger_deployment(
         )
 
     try:
-        return await repo.create_deployment(name, body, requested_by=x_requested_by)
+        deployment = await repo.create_deployment(name, body, requested_by=x_requested_by)
     except ConflictError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    await request.app.state.worker.submit(deployment.id)
+    return deployment
 
 
 @router.get("/services/{name}/deployments", response_model=list[Deployment])

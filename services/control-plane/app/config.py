@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,6 +16,13 @@ class Settings(BaseSettings):
     environment: Literal["local", "dev", "staging", "prod"] = "local"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     docs_enabled: bool = Field(default=True, description="Expose /docs and /openapi.json")
+
+    deployer: Literal["dry-run", "github"] = "dry-run"
+    github_api_url: str = "https://api.github.com"
+    github_token: SecretStr | None = None
+    gitops_repository: str = "siyaduttsharma/devops-platform"
+    gitops_branch: str = "main"
+    gitops_values_path: str = "deploy/helm/{service}/values-{environment}.yaml"
 
 
 @lru_cache
