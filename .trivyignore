@@ -1,0 +1,5 @@
+# Accepted findings. Every entry needs an owner, a reason and an expiry date;
+# CI review rejects entries without them.
+#
+# Format:
+# CVE-YYYY-NNNNN  # owner: @handle  reason: ...  expires: YYYY-MM-DD
