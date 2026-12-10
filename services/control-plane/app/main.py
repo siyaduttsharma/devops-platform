@@ -13,6 +13,8 @@ from app.config import Settings, get_settings
 from app.deployer import Deployer, DeploymentWorker, DryRunDeployer, GitHubGitOpsDeployer
 from app.health import HealthRegistry
 from app.logging import configure_logging
+from app.metrics import PrometheusMiddleware
+from app.metrics import router as metrics_router
 from app.middleware import RequestContextMiddleware
 from app.store import InMemoryRepository
 
@@ -77,7 +79,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.worker = None
     app.state.health = HealthRegistry()
     app.state.health.register("repository", app.state.repository.ping)
+    # Middleware runs in reverse order of registration: request context is
+    # outermost so metrics and handlers see the request ID.
+    app.add_middleware(PrometheusMiddleware)
     app.add_middleware(RequestContextMiddleware)
+    app.include_router(metrics_router)
     app.include_router(health.router)
     app.include_router(services.router)
     app.include_router(deployments.router)
