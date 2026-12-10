@@ -1,0 +1,87 @@
+name: release
+
+# Continuous delivery of the control plane: every image built on main is
+# promoted dev -> staging -> prod. CI only commits tags to Git; Argo CD
+# syncs, and in staging/prod Argo Rollouts runs an analysis-gated canary.
+# Each stage waits for the Argo CD application to report Healthy, which for
+# a Rollout means every canary step and analysis run has passed.
+
+on:
+  workflow_run:
+    workflows: ["control-plane / image"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Image tag to promote (e.g. sha-3f9c2a1)
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-control-plane
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then tag="$INPUT_TAG"; else tag="sha-${HEAD_SHA::7}"; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Promoting \`$tag\`" >> "$GITHUB_STEP_SUMMARY"
+
+  promote:
+    name: promote (${{ matrix.env }})
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      # Sequential: max-parallel 1 with matrix order dev, staging, prod.
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        env: [dev, staging, prod]
+    environment:
+      name: ${{ matrix.env }}
+      url: https://control-plane${{ matrix.env != 'prod' && format('.{0}', matrix.env) || '' }}.platform.example.internal/healthz
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Commit image tag to GitOps values
+        run: .github/scripts/promote-image.sh "${{ matrix.env }}" "${{ needs.resolve.outputs.tag }}"
+
+      - name: Install argocd CLI
+        run: |
+          curl -sSL -o /usr/local/bin/argocd \
+            https://github.com/argoproj/argo-cd/releases/download/v2.13.1/argocd-linux-amd64
+          chmod +x /usr/local/bin/argocd
+
+      # Read-only Argo CD token scoped to the platform project.
+      - name: Wait for sync and canary analysis
+        env:
+          ARGOCD_SERVER: ${{ vars.ARGOCD_SERVER }}
+          ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_AUTH_TOKEN }}
+          APP: control-plane-${{ matrix.env }}
+        run: |
+          argocd app get "$APP" --grpc-web --hard-refresh > /dev/null
+          argocd app wait "$APP" --grpc-web --sync --timeout 300
+          # Health stays Progressing through canary steps, Degraded on abort.
+          argocd app wait "$APP" --grpc-web --health --timeout 2400 || {
+            argocd app get "$APP" --grpc-web
+            echo "::error::$APP did not become healthy; canary was likely aborted by analysis"
+            exit 1
+          }
+          echo "$APP healthy at ${{ needs.resolve.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
