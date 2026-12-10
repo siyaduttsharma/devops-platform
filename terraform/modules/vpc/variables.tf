@@ -18,8 +18,8 @@ variable "azs" {
   type        = list(string)
 
   validation {
-    condition     = length(var.azs) >= 2
-    error_message = "At least two AZs are required for high availability."
+    condition     = length(var.azs) >= 2 && length(var.azs) <= 3
+    error_message = "Between two and three AZs are supported: the subnet layout reserves CIDR space for at most three."
   }
 }
 
