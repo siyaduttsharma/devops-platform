@@ -1,0 +1,24 @@
+# App-of-apps root for the dev cluster. Applied once by hand after Argo CD
+# is installed; everything else is reconciled from Git.
+#   kubectl apply -n argocd -f deploy/argocd/projects/platform.yaml
+#   kubectl apply -n argocd -f deploy/argocd/bootstrap/root-dev.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root-dev
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/siyaduttsharma/devops-platform.git
+    targetRevision: main
+    path: deploy/argocd/apps/dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

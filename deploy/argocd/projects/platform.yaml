@@ -1,0 +1,50 @@
+# AppProject scoping what platform applications may deploy and where.
+# Each environment's cluster runs its own Argo CD; destinations are in-cluster.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  description: Internal platform components owned by the platform team
+  sourceRepos:
+    - https://github.com/siyaduttsharma/devops-platform.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: platform
+    - server: https://kubernetes.default.svc
+      namespace: monitoring
+    - server: https://kubernetes.default.svc
+      namespace: argocd
+  # Cluster-scoped resources platform apps are allowed to manage.
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+    - group: cert-manager.io
+      kind: ClusterIssuer
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota
+    - group: ""
+      kind: LimitRange
+  orphanedResources:
+    warn: true
+  roles:
+    - name: platform-oncall
+      description: On-call engineers may sync and roll back, but not delete
+      policies:
+        - p, proj:platform:platform-oncall, applications, get, platform/*, allow
+        - p, proj:platform:platform-oncall, applications, sync, platform/*, allow
+        - p, proj:platform:platform-oncall, applications, action/argoproj.io/Rollout/*, platform/*, allow
+      groups:
+        - platform-oncall
+  syncWindows:
+    # Change freeze: no automated prod syncs Friday 16:00 UTC -> Monday 08:00 UTC.
+    # Manual syncs stay allowed so incidents can still be remediated.
+    - kind: deny
+      schedule: "0 16 * * 5"
+      duration: 64h
+      applications: ["*-prod"]
+      manualSync: true
