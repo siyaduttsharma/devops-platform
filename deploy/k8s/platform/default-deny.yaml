@@ -1,0 +1,12 @@
+# Namespace-wide baseline: deny all ingress and egress for every pod.
+# Workloads opt in to the traffic they need with their own NetworkPolicies.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: platform
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
