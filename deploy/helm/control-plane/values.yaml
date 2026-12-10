@@ -7,6 +7,11 @@ replicaCount: 2
 
 autoscaling:
   enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  # Requests (not limits) are the denominator: keep requests realistic.
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
 
 image:
   repository: ghcr.io/siyaduttsharma/platform-control-plane
