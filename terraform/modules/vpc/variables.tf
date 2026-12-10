@@ -1,0 +1,35 @@
+variable "name" {
+  description = "Name prefix applied to all networking resources."
+  type        = string
+}
+
+variable "cidr_block" {
+  description = "IPv4 CIDR block for the VPC (a /16 is recommended)."
+  type        = string
+
+  validation {
+    condition     = can(cidrnetmask(var.cidr_block))
+    error_message = "cidr_block must be a valid IPv4 CIDR."
+  }
+}
+
+variable "azs" {
+  description = "Availability zones to spread subnets across (2-3 recommended)."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.azs) >= 2
+    error_message = "At least two AZs are required for high availability."
+  }
+}
+
+variable "cluster_name" {
+  description = "EKS cluster name, used for subnet discovery tags by the AWS Load Balancer Controller."
+  type        = string
+}
+
+variable "tags" {
+  description = "Additional tags for all resources."
+  type        = map(string)
+  default     = {}
+}
