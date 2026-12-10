@@ -5,6 +5,9 @@ fullnameOverride: ""
 
 replicaCount: 2
 
+autoscaling:
+  enabled: false
+
 image:
   repository: ghcr.io/siyaduttsharma/platform-control-plane
   # Bumped automatically by CI / the control plane's GitOps deployer.
