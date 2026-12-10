@@ -122,3 +122,31 @@ jobs:
             } else {
               await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body });
             }
+
+  # Applies run only from main, in order, each gated by a protected GitHub
+  # environment (required reviewers). The apply role's trust policy only
+  # accepts tokens whose subject is that environment.
+  apply-dev:
+    name: apply (dev)
+    needs: static
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/terraform-apply.yml
+    with:
+      environment: dev
+    secrets: inherit
+
+  apply-staging:
+    name: apply (staging)
+    needs: apply-dev
+    uses: ./.github/workflows/terraform-apply.yml
+    with:
+      environment: staging
+    secrets: inherit
+
+  apply-prod:
+    name: apply (prod)
+    needs: apply-staging
+    uses: ./.github/workflows/terraform-apply.yml
+    with:
+      environment: prod
+    secrets: inherit
