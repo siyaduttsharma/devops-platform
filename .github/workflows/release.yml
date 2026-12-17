@@ -55,7 +55,7 @@ jobs:
       name: ${{ matrix.env }}
       url: https://control-plane${{ matrix.env != 'prod' && format('.{0}', matrix.env) || '' }}.platform.example.internal/healthz
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
